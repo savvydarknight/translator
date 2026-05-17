@@ -1,107 +1,344 @@
 "use client";
 
-
 import { useState, useCallback, useEffect, useRef } from "react";
 
-// Ordered by broad linguistic-family closeness:
-// Romance → Germanic → Slavic → Turkic → Semitic → Iranian → CJK
 const LANGUAGES = [
-  { code: "English",               label: "English",   script: "EN", dir: "ltr", font: "inherit" },
-  { code: "French",                label: "Français",  script: "FR", dir: "ltr", font: "inherit" },
-  { code: "Spanish",               label: "Español",   script: "ES", dir: "ltr", font: "inherit" },
-  { code: "German",                label: "Deutsch",   script: "DE", dir: "ltr", font: "inherit" },
-  { code: "Russian",               label: "Русский",   script: "РУ", dir: "ltr", font: "'Noto Serif', serif" },
-  { code: "Turkish",               label: "Türkçe",    script: "TR", dir: "ltr", font: "inherit" },
-  { code: "Arabic",                label: "العربية",   script: "عر", dir: "rtl", font: "'Noto Naskh Arabic', serif" },
-  { code: "Persian",               label: "فارسی",     script: "فا", dir: "rtl", font: "'Noto Naskh Arabic', serif" },
-  { code: "Korean",                label: "한국어",     script: "한", dir: "ltr", font: "'Noto Sans KR', sans-serif" },
-  { code: "Japanese",              label: "日本語",     script: "日", dir: "ltr", font: "'Noto Sans JP', sans-serif" },
-  { code: "Chinese (Simplified)",  label: "简体中文",   script: "简", dir: "ltr", font: "'Noto Sans SC', sans-serif" },
-  { code: "Chinese (Traditional)", label: "繁體中文",   script: "繁", dir: "ltr", font: "'Noto Sans TC', sans-serif" },
+  { code: "en",    label: "English",    script: "EN", dir: "ltr" },
+  { code: "fr",    label: "Français",   script: "FR", dir: "ltr" },
+  { code: "es",    label: "Español",    script: "ES", dir: "ltr" },
+  { code: "de",    label: "Deutsch",    script: "DE", dir: "ltr" },
+  { code: "ru",    label: "Русский",    script: "РУ", dir: "ltr" },
+  { code: "tr",    label: "Türkçe",     script: "TR", dir: "ltr" },
+  { code: "ar",    label: "العربية",    script: "عر", dir: "rtl" },
+  { code: "fa",    label: "فارسی",      script: "فا", dir: "rtl" },
+  { code: "ko",    label: "한국어",      script: "한", dir: "ltr" },
+  { code: "ja",    label: "日本語",      script: "日", dir: "ltr" },
+  { code: "zh-CN", label: "简体中文",    script: "简", dir: "ltr" },
+  { code: "zh-TW", label: "繁體中文",    script: "繁", dir: "ltr" },
 ];
 
 const getLang = (code) => LANGUAGES.find((l) => l.code === code) ?? LANGUAGES[0];
 
+// ── SVG Icon Components ──────────────────────────────────────────────────────
+
+function IconSwap({ size = 18 }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none"
+      stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M7 16V4m0 0L3 8m4-4l4 4" />
+      <path d="M17 8v12m0 0l4-4m-4 4l-4-4" />
+    </svg>
+  );
+}
+
+function IconClipboard({ size = 12 }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none"
+      stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <rect x="9" y="2" width="6" height="4" rx="1" />
+      <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" />
+    </svg>
+  );
+}
+
+function IconScan({ size = 12 }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none"
+      stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M3 7V5a2 2 0 0 1 2-2h2" />
+      <path d="M17 3h2a2 2 0 0 1 2 2v2" />
+      <path d="M21 17v2a2 2 0 0 1-2 2h-2" />
+      <path d="M7 21H5a2 2 0 0 1-2-2v-2" />
+      <line x1="7" y1="12" x2="17" y2="12" />
+    </svg>
+  );
+}
+
+function IconSpeaker({ size = 12, active }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none"
+      stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+      {active ? (
+        <path d="M15.54 8.46a5 5 0 0 1 0 7.07" strokeDasharray="2 2" />
+      ) : (
+        <>
+          <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
+          <path d="M19.07 4.93a10 10 0 0 1 0 14.14" />
+        </>
+      )}
+    </svg>
+  );
+}
+
+function IconX({ size = 11 }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none"
+      stroke="currentColor" strokeWidth="2.5" strokeLinecap="round">
+      <line x1="18" y1="6" x2="6" y2="18" />
+      <line x1="6" y1="6" x2="18" y2="18" />
+    </svg>
+  );
+}
+
+function IconTranslate({ size = 12 }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none"
+      stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M5 8l6 6" />
+      <path d="M4 14s1-1 4-1 5 2 5 2" />
+      <path d="M2 5h12" />
+      <path d="M7 2h1" />
+      <path d="M22 22l-5-10-5 10" />
+      <path d="M14 18h6" />
+    </svg>
+  );
+}
+
+function IconCopy({ size = 12 }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none"
+      stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <rect x="9" y="9" width="13" height="13" rx="2" />
+      <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+    </svg>
+  );
+}
+
+function IconCheck({ size = 12 }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none"
+      stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+      <polyline points="20 6 9 17 4 12" />
+    </svg>
+  );
+}
+
+function IconChevronUp({ size = 10 }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none"
+      stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+      <polyline points="18 15 12 9 6 15" />
+    </svg>
+  );
+}
+
+function IconChevronDown({ size = 10 }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none"
+      stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+      <polyline points="6 9 12 15 18 9" />
+    </svg>
+  );
+}
+
+function IconKeyboard({ size = 11 }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none"
+      stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <rect x="2" y="6" width="20" height="12" rx="2" />
+      <path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M8 14h8" />
+    </svg>
+  );
+}
+
+// ── Backend helpers ──────────────────────────────────────────────────────────
+
+const API_EMAIL = "languagestudio2025@gmail.com";
+const MAX_RETRIES = 2;
+const RETRY_DELAY_MS = 800;
+
+async function fetchWithRetry(url, options, retries = MAX_RETRIES) {
+  for (let attempt = 0; attempt <= retries; attempt++) {
+    try {
+      const res = await fetch(url, options);
+      if (!res.ok) {
+        if (attempt < retries) {
+          await new Promise(r => setTimeout(r, RETRY_DELAY_MS * (attempt + 1)));
+          continue;
+        }
+        throw new Error(`HTTP ${res.status}`);
+      }
+      return res;
+    } catch (err) {
+      if (err.name === "AbortError") throw err;
+      if (attempt < retries) {
+        await new Promise(r => setTimeout(r, RETRY_DELAY_MS * (attempt + 1)));
+        continue;
+      }
+      throw err;
+    }
+  }
+}
+
+async function translateText(text, from, to, signal) {
+  const url = `https://api.mymemory.translated.net/get?q=${encodeURIComponent(text)}&langpair=${from}|${to}&de=${API_EMAIL}`;
+  const res = await fetchWithRetry(url, { signal });
+  const data = await res.json();
+  if (data.responseStatus === 200) {
+    return { ok: true, text: data.responseData.translatedText };
+  }
+  return { ok: false, error: data.responseDetails ?? "Translation failed." };
+}
+
+async function detectLangFromText(text) {
+  const pairs = ["en|fr", "en|de", "en|es"];
+  const results = [];
+
+  await Promise.allSettled(
+    pairs.map(async (pair) => {
+      const url = `https://api.mymemory.translated.net/get?q=${encodeURIComponent(text.slice(0, 80))}&langpair=${pair}&de=${API_EMAIL}`;
+      const res = await fetch(url);
+      const data = await res.json();
+      const detected =
+        data?.responseData?.detectedLanguage ||
+        data?.matches?.[0]?.source ||
+        "";
+      if (detected) results.push(detected.split("-")[0].toLowerCase());
+    })
+  );
+
+  if (!results.length) return null;
+  const freq = {};
+  for (const r of results) freq[r] = (freq[r] || 0) + 1;
+  const best = Object.entries(freq).sort((a, b) => b[1] - a[1])[0][0];
+  return best || null;
+}
+
+// ── Main Component ───────────────────────────────────────────────────────────
+
 export default function Translator() {
-  const [inputText, setInputText]   = useState("");
-  const [outputText, setOutputText] = useState("");
-  const [fromLang, setFromLang]     = useState("English");
-  const [toLang, setToLang]         = useState("Arabic");
-  const [loading, setLoading]       = useState(false);
-  const [copied, setCopied]         = useState(false);
+  const [inputText, setInputText]       = useState("");
+  const [outputText, setOutputText]     = useState("");
+  const [fromLang, setFromLang]         = useState("en");
+  const [toLang, setToLang]             = useState("ar");
+  const [loading, setLoading]           = useState(false);
+  const [copied, setCopied]             = useState(false);
+  const [autoDetect, setAutoDetect]     = useState(false);
+  const [detectedLang, setDetectedLang] = useState("");
+  const [speaking, setSpeaking]         = useState(false);
   const abortRef    = useRef(null);
   const debounceRef = useRef(null);
+  const fromLangRef = useRef(fromLang);
+  const toLangRef   = useRef(toLang);
 
-  // ── Core translation — accepts args directly so it's always fresh ─────────
+  useEffect(() => { fromLangRef.current = fromLang; }, [fromLang]);
+  useEffect(() => { toLangRef.current   = toLang;   }, [toLang]);
+
   const runTranslate = useCallback(async (text, from, to) => {
     if (!text.trim()) return;
     if (abortRef.current) abortRef.current.abort();
     const controller = new AbortController();
     abortRef.current = controller;
-
     setLoading(true);
     setOutputText("");
-
     try {
-      const res = await fetch("https://api.anthropic.com/v1/messages", {
-        method: "POST",
-        signal: controller.signal,
-        headers: {
-          "Content-Type": "application/json",
-          "x-api-key": process.env.NEXT_PUBLIC_ANTHROPIC_KEY ?? "",
-          "anthropic-version": "2023-06-01",
-          "anthropic-dangerous-direct-browser-access": "true",
-        },
-        body: JSON.stringify({
-          model: "claude-sonnet-4-20250514",
-          max_tokens: 1024,
-          stream: true,
-          system: "You are a professional translator. Reply ONLY with the translated text — no preamble, no quotes, no explanation whatsoever.",
-          messages: [{ role: "user", content: `Translate from ${from} to ${to}:\n\n${text}` }],
-        }),
-      });
-
-      if (!res.ok) { setOutputText("API error — check your key."); setLoading(false); return; }
-
-      setLoading(false); // first byte = streaming starts
-
-      const reader  = res.body.getReader();
-      const decoder = new TextDecoder();
-      let buf = "";
-
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        buf += decoder.decode(value, { stream: true });
-        const lines = buf.split("\n");
-        buf = lines.pop() ?? "";
-        for (const line of lines) {
-          if (!line.startsWith("data: ")) continue;
-          const raw = line.slice(6).trim();
-          if (raw === "[DONE]") break;
-          try {
-            const evt = JSON.parse(raw);
-            if (evt.type === "content_block_delta" && evt.delta?.type === "text_delta") {
-              setOutputText((prev) => prev + evt.delta.text);
-            }
-          } catch { /* partial JSON — ignore */ }
-        }
+      const result = await translateText(text, from, to, controller.signal);
+      if (result.ok) {
+        setOutputText(result.text);
+      } else {
+        setOutputText(`Error: ${result.error}`);
       }
     } catch (e) {
-      if (e.name !== "AbortError") { setOutputText("Translation failed. Please try again."); setLoading(false); }
+      if (e.name !== "AbortError") setOutputText("Translation failed. Please try again.");
+    } finally {
+      setLoading(false);
     }
   }, []);
 
-  // ── Debounce: 300 ms after typing stops ───────────────────────────────────
+  const runDetectThenTranslate = useCallback(async (text) => {
+    if (!text.trim()) return;
+    try {
+      const detectedCode = await detectLangFromText(text);
+      if (detectedCode) {
+        const match = LANGUAGES.find(
+          (l) => l.code === detectedCode || l.code.startsWith(detectedCode)
+        );
+        if (match && match.code !== toLangRef.current) {
+          setFromLang(match.code);
+          setDetectedLang(`Detected: ${match.label}`);
+          await runTranslate(text, match.code, toLangRef.current);
+          return;
+        }
+      }
+    } catch { /* fall through to translate with current lang */ }
+    await runTranslate(text, fromLangRef.current, toLangRef.current);
+  }, [runTranslate]);
+
+  // Auto-translate debounce on input change
   useEffect(() => {
-    if (!inputText.trim()) { setOutputText(""); return; }
-    debounceRef.current = setTimeout(() => runTranslate(inputText, fromLang, toLang), 300);
+    if (!inputText.trim()) {
+      setOutputText("");
+      setDetectedLang("");
+      return;
+    }
+    clearTimeout(debounceRef.current);
+    debounceRef.current = setTimeout(() => {
+      if (autoDetect) {
+        runDetectThenTranslate(inputText);
+      } else {
+        runTranslate(inputText, fromLangRef.current, toLangRef.current);
+      }
+    }, 300);
     return () => clearTimeout(debounceRef.current);
-  }, [inputText, fromLang, toLang, runTranslate]);
+  }, [inputText, autoDetect, runTranslate, runDetectThenTranslate]);
+
+  // Re-translate when languages change (without re-detecting)
+  useEffect(() => {
+    if (!inputText.trim()) return;
+    clearTimeout(debounceRef.current);
+    debounceRef.current = setTimeout(() => {
+      runTranslate(inputText, fromLangRef.current, toLangRef.current);
+    }, 300);
+    return () => clearTimeout(debounceRef.current);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fromLang, toLang]);
+
+  const speak = useCallback((text, langCode) => {
+    if (!text.trim()) return;
+    const synth = window.speechSynthesis;
+    if (!synth) return;
+
+    const doSpeak = () => {
+      synth.cancel();
+      const utter = new SpeechSynthesisUtterance(text);
+      utter.lang  = langCode;
+      utter.rate  = 0.85;
+      utter.pitch = 1;
+      // Pick best matching voice if available
+      const voices = synth.getVoices();
+      const match  = voices.find(v => v.lang.startsWith(langCode)) ||
+                     voices.find(v => v.lang.startsWith(langCode.split("-")[0]));
+      if (match) utter.voice = match;
+      utter.onstart = () => setSpeaking(true);
+      utter.onend   = () => setSpeaking(false);
+      utter.onerror = () => setSpeaking(false);
+      synth.speak(utter);
+    };
+
+    // Voices may not be loaded yet on first call
+    if (synth.getVoices().length > 0) {
+      doSpeak();
+    } else {
+      synth.onvoiceschanged = () => { synth.onvoiceschanged = null; doSpeak(); };
+    }
+  }, []);
+
+  const paste = useCallback(async () => {
+    try {
+      const text = await navigator.clipboard.readText();
+      if (text) setInputText(text);
+    } catch {
+      // fallback: focus textarea so user can paste manually
+    }
+  }, []);
 
   const swap = () => {
-    setFromLang(toLang); setToLang(fromLang);
-    setInputText(outputText); setOutputText(inputText);
+    setFromLang(toLang);
+    setToLang(fromLang);
+    setInputText(outputText);
+    setOutputText(inputText);
+    setDetectedLang("");
   };
 
   const copy = () => {
@@ -115,20 +352,17 @@ export default function Translator() {
 
   return (
     <div style={{
-      minHeight: "100vh", background: "#f5f0e8",
-      fontFamily: "'DM Serif Display', Georgia, serif",
-      display: "flex", flexDirection: "column", alignItems: "center",
-      padding: "0 16px 48px", position: "relative", overflow: "hidden",
+      minHeight: "100vh",
+      background: "#f5f0e8",
+      fontFamily: "Georgia, serif",
+      display: "flex",
+      flexDirection: "column",
+      alignItems: "center",
+      padding: "0 16px 48px",
+      position: "relative",
+      overflow: "hidden",
     }}>
 
-      {/* Grain */}
-      <svg style={{ position:"fixed",inset:0,width:"100%",height:"100%",opacity:0.035,pointerEvents:"none",zIndex:0 }}>
-        <filter id="grain">
-          <feTurbulence type="fractalNoise" baseFrequency="0.75" numOctaves="4" stitchTiles="stitch"/>
-          <feColorMatrix type="saturate" values="0"/>
-        </filter>
-        <rect width="100%" height="100%" filter="url(#grain)"/>
-      </svg>
       <div style={{ position:"fixed",top:"-120px",right:"-80px",width:"500px",height:"500px",borderRadius:"50%",
         background:"radial-gradient(circle,rgba(192,57,43,0.07) 0%,transparent 70%)",pointerEvents:"none",zIndex:0 }}/>
       <div style={{ position:"fixed",bottom:"-100px",left:"-60px",width:"400px",height:"400px",borderRadius:"50%",
@@ -150,7 +384,7 @@ export default function Translator() {
           </h1>
         </div>
         <div style={{ textAlign:"right",paddingBottom:"4px" }}>
-          <div style={{ fontSize:"28px",opacity:0.13,lineHeight:1,fontFamily:"serif" }}>
+          <div style={{ fontSize:"28px",opacity:0.13,lineHeight:1 }}>
             {fromMeta.script} → {toMeta.script}
           </div>
         </div>
@@ -160,75 +394,101 @@ export default function Translator() {
 
         {/* Language bar */}
         <div style={{ display:"flex",alignItems:"center",gap:"12px",marginBottom:"20px" }}>
-          <LangPicker value={fromLang} onChange={setFromLang} exclude={toLang} />
+          <LangPicker value={fromLang} onChange={(v)=>{ setFromLang(v); setDetectedLang(""); }} exclude={toLang} />
           <button
             onClick={swap} title="Swap languages"
             style={{
               flexShrink:0,width:"44px",height:"44px",
               background:"#1a1a1a",border:"none",
-              color:"#f5f0e8",cursor:"pointer",fontSize:"18px",
+              color:"#f5f0e8",cursor:"pointer",
               display:"flex",alignItems:"center",justifyContent:"center",
               transition:"transform 0.3s cubic-bezier(.34,1.56,.64,1),background 0.2s",
               clipPath:"polygon(50% 0%,100% 25%,100% 75%,50% 100%,0% 75%,0% 25%)",
             }}
             onMouseEnter={e=>{ e.currentTarget.style.background="#c0392b"; e.currentTarget.style.transform="rotate(180deg)"; }}
             onMouseLeave={e=>{ e.currentTarget.style.background="#1a1a1a"; e.currentTarget.style.transform="rotate(0deg)"; }}
-          >⇄</button>
+          >
+            <IconSwap size={18} />
+          </button>
           <LangPicker value={toLang} onChange={setToLang} exclude={fromLang} alignRight />
         </div>
 
         {/* Two-panel grid */}
         <div style={{ display:"grid",gridTemplateColumns:"1fr 1fr",border:"2px solid #1a1a1a" }}>
 
-          {/* ── Input ── */}
+          {/* Input */}
           <div style={{ borderRight:"1px solid #1a1a1a",display:"flex",flexDirection:"column" }}>
-            <PanelHeader dark label={`INPUT / ${fromLang.toUpperCase()}`}
+            <PanelHeader label={`INPUT / ${fromMeta.label.toUpperCase()}`}
               right={<span style={{ color:"rgba(245,240,232,0.45)",fontSize:"11px",fontFamily:"monospace" }}>{inputText.length}</span>}
             />
             <textarea
               value={inputText}
               onChange={e => setInputText(e.target.value)}
               onKeyDown={e => {
-                if (e.key==="Enter"&&(e.ctrlKey||e.metaKey)) {
-                  clearTimeout(debounceRef.current); // cancel any pending debounce
-                  runTranslate(inputText,fromLang,toLang);
-                }
+                if (e.key==="Enter" && (e.ctrlKey||e.metaKey)) runTranslate(inputText, fromLang, toLang);
               }}
-              placeholder={`Write in ${fromLang}…`}
+              placeholder={`Type in ${fromMeta.label}…`}
               dir={fromMeta.dir}
               style={{
                 flex:1,minHeight:"220px",padding:"20px",
                 background:"transparent",border:"none",outline:"none",
                 color:"#1a1a1a",fontSize:"18px",lineHeight:"1.75",
-                resize:"none",fontFamily:fromMeta.font,
+                resize:"none",fontFamily:"Georgia, serif",fontWeight:400,
                 width:"100%",boxSizing:"border-box",
                 textAlign:fromMeta.dir==="rtl"?"right":"left",
               }}
             />
-            <div style={{ padding:"10px 14px",borderTop:"1px solid #e0d8cc",display:"flex",justifyContent:"flex-end",gap:"8px" }}>
-              {inputText && <TxtBtn onClick={()=>{ setInputText(""); setOutputText(""); }}>Clear</TxtBtn>}
-              <TxtBtn onClick={()=>{ clearTimeout(debounceRef.current); runTranslate(inputText,fromLang,toLang); }} disabled={!inputText.trim()||loading} accent>
-                {loading?"Translating…":"Translate ↵"}
-              </TxtBtn>
+            {/* Input actions */}
+            <div style={{ padding:"10px 14px",borderTop:"1px solid #e0d8cc",display:"flex",justifyContent:"space-between",alignItems:"center",gap:"8px",flexWrap:"wrap" }}>
+              <div style={{ display:"flex",gap:"6px",alignItems:"center" }}>
+                <TxtBtn onClick={paste} title="Paste from clipboard" icon={<IconClipboard size={12} />}>Paste</TxtBtn>
+                <TxtBtn
+                  onClick={()=>{ setAutoDetect(d=>!d); setDetectedLang(""); }}
+                  active={autoDetect}
+                  icon={<IconScan size={12} />}
+                  title={autoDetect ? "Auto-detect ON — click to turn off" : "Auto-detect OFF — click to turn on"}>
+                  {autoDetect ? "Detect" : "Detect"}
+                </TxtBtn>
+                {inputText && (
+                  <TxtBtn onClick={()=>speak(inputText, fromMeta.code)} disabled={speaking}
+                    icon={<IconSpeaker size={12} active={speaking} />}>
+                    {speaking ? "Playing…" : "Listen"}
+                  </TxtBtn>
+                )}
+              </div>
+              <div style={{ display:"flex",gap:"6px" }}>
+                {inputText && (
+                  <TxtBtn onClick={()=>{ setInputText(""); setOutputText(""); setDetectedLang(""); }}
+                    icon={<IconX size={11} />}>Clear</TxtBtn>
+                )}
+              </div>
             </div>
+            {/* Detected language badge */}
+            {detectedLang && (
+              <div style={{ padding:"6px 14px",background:"#1a1a1a",
+                fontSize:"10px",fontFamily:"monospace",letterSpacing:"2px",color:"#f5f0e8" }}>
+                {detectedLang}
+              </div>
+            )}
           </div>
 
-          {/* ── Output ── */}
+          {/* Output */}
           <div style={{ display:"flex",flexDirection:"column",background:"#fff8f0" }}>
-            <PanelHeader red label={`OUTPUT / ${toLang.toUpperCase()}`}
+            <PanelHeader red label={`OUTPUT / ${toMeta.label.toUpperCase()}`}
               right={outputText && (
                 <button onClick={copy} style={{
                   background:"none",border:"none",cursor:"pointer",
                   color:copied?"#ffe082":"rgba(255,255,255,0.65)",
-                  fontSize:"11px",letterSpacing:"2px",fontFamily:"monospace",padding:0,transition:"color 0.2s",
-                }}>{copied?"COPIED ✓":"COPY"}</button>
+                  fontSize:"11px",letterSpacing:"2px",fontFamily:"monospace",padding:0,
+                  display:"flex",alignItems:"center",gap:"5px",transition:"color 0.2s",
+                }}>
+                  {copied ? <><IconCheck size={12} /> COPIED</> : <><IconCopy size={12} /> COPY</>}
+                </button>
               )}
             />
-
-            <div style={{ flex:1,padding:"20px",minHeight:"220px",position:"relative" }}>
+            <div style={{ flex:1,padding:"20px",minHeight:"220px",position:"relative",boxSizing:"border-box" }}>
               {loading && (
-                <div style={{
-                  display:"flex",gap:"5px",position:"absolute",top:"22px",
+                <div style={{ display:"flex",gap:"5px",position:"absolute",top:"22px",
                   left:toMeta.dir==="rtl"?"auto":"20px",
                   right:toMeta.dir==="rtl"?"20px":"auto",
                 }}>
@@ -241,87 +501,52 @@ export default function Translator() {
                   ))}
                 </div>
               )}
-              {/*
-                RTL bidi fix: `unicode-bidi: plaintext` lets the browser infer
-                base direction from content rather than locking it to dir="rtl".
-                Combined with textAlign it prevents the LTR-chunk jumble seen
-                when streaming Arabic/Persian into a mixed bidi container.
-              */}
-              <div
-                dir={toMeta.dir}
-                style={{
-                  color:outputText?"#1a1a1a":"rgba(26,26,26,0.2)",
-                  fontSize:"18px",lineHeight:"1.75",
-                  fontFamily:toMeta.font,
-                  whiteSpace:"pre-wrap",
-                  minHeight:"100%",
-                  unicodeBidi:"plaintext",
-                  textAlign:toMeta.dir==="rtl"?"right":"left",
-                }}
-              >
-                {outputText||(!loading&&`${toMeta.script} translation streams here…`)}
+              <div dir={toMeta.dir} style={{
+                color:outputText?"#1a1a1a":"rgba(26,26,26,0.2)",
+                fontSize:"18px",lineHeight:"1.75",fontWeight:400,
+                fontFamily:"Georgia, serif",
+                whiteSpace:"pre-wrap",minHeight:"100%",
+                unicodeBidi:"plaintext",
+                textAlign:toMeta.dir==="rtl"?"right":"left",
+              }}>
+                {outputText||(!loading&&`${toMeta.script} translation appears here…`)}
               </div>
             </div>
-
+            {/* Output actions */}
             <div style={{ padding:"10px 16px",borderTop:"1px solid #e0d8cc",
-              display:"flex",justifyContent:"space-between",alignItems:"center" }}>
-              <span style={{ fontSize:"10px",color:"#aaa",fontFamily:"monospace",letterSpacing:"1px" }}>⌘+↵ to translate</span>
-              <span style={{ fontSize:"10px",color:"#aaa",fontFamily:"monospace" }}>
-                {outputText.length>0?`${outputText.length} chars`:""}
+              display:"flex",justifyContent:"space-between",alignItems:"center",gap:"8px" }}>
+              <div style={{ display:"flex",gap:"6px" }}>
+                {outputText && (
+                  <TxtBtn onClick={()=>speak(outputText, toMeta.code)} disabled={speaking}
+                    icon={<IconSpeaker size={12} active={speaking} />}>
+                    {speaking ? "Playing…" : "Listen"}
+                  </TxtBtn>
+                )}
+              </div>
+              <span style={{ fontSize:"10px",color:"#aaa",fontFamily:"monospace",display:"flex",alignItems:"center",gap:"4px" }}>
+                {outputText.length > 0
+                  ? `${outputText.length} chars`
+                  : <><IconKeyboard size={11} /> type to translate…</>
+                }
               </span>
             </div>
           </div>
         </div>
 
-        {/* Language chips */}
-        <div style={{ marginTop:"28px",display:"flex",alignItems:"center",gap:"16px" }}>
-          <div style={{ flex:1,height:"1px",background:"#1a1a1a" }}/>
-          <span style={{ fontSize:"10px",fontFamily:"monospace",letterSpacing:"3px",color:"#888" }}>{LANGUAGES.length} LANGUAGES</span>
-          <div style={{ flex:1,height:"1px",background:"#1a1a1a" }}/>
-        </div>
-        <div style={{ marginTop:"14px",display:"flex",flexWrap:"wrap",gap:"7px",justifyContent:"center" }}>
-          {LANGUAGES.map(l=>{
-            const active = fromLang===l.code||toLang===l.code;
-            return (
-              <button key={l.code}
-                onClick={()=>{ if(!active) setToLang(l.code); }}
-                title={`Translate to ${l.code}`}
-                style={{
-                  padding:"4px 11px",
-                  border:`1px solid ${active?"#1a1a1a":"#ccc"}`,
-                  background:active?"#1a1a1a":"transparent",
-                  color:active?"#f5f0e8":"#888",
-                  fontSize:"12px",fontFamily:"monospace",letterSpacing:"1px",
-                  cursor:active?"default":"pointer",transition:"all 0.15s",
-                }}
-                onMouseEnter={e=>{ if(!active){ e.currentTarget.style.borderColor="#1a1a1a"; e.currentTarget.style.color="#1a1a1a"; }}}
-                onMouseLeave={e=>{ if(!active){ e.currentTarget.style.borderColor="#ccc"; e.currentTarget.style.color="#888"; }}}
-              >{l.script}</button>
-            );
-          })}
-        </div>
-        <p style={{ textAlign:"center",fontSize:"10px",fontFamily:"monospace",color:"#bbb",marginTop:"8px",letterSpacing:"1px" }}>
-          CLICK ANY CHIP TO SET AS TARGET LANGUAGE
-        </p>
       </div>
 
       <style>{`
-        @import url('https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=Noto+Serif:wght@400;700&family=Noto+Naskh+Arabic:wght@400;700&family=Noto+Sans+KR:wght@400;500&family=Noto+Sans+SC:wght@400;500&family=Noto+Sans+TC:wght@400;500&family=Noto+Sans+JP:wght@400;500&display=swap');
         @keyframes bar{0%,100%{transform:scaleY(0.35);opacity:0.3}50%{transform:scaleY(1.3);opacity:1}}
         *{box-sizing:border-box}
         textarea::placeholder{color:rgba(26,26,26,0.2)}
-        ::-webkit-scrollbar{width:4px}
+        ::-webkit-scrollbar{width:4px;height:4px}
         ::-webkit-scrollbar-thumb{background:#ccc}
-        @media(max-width:560px){
-          .grid-panels{grid-template-columns:1fr!important}
-        }
       `}</style>
     </div>
   );
 }
 
-// ── PanelHeader ──────────────────────────────────────────────────────────────
-function PanelHeader({ dark, red, label, right }) {
+function PanelHeader({ red, label, right }) {
   return (
     <div style={{
       padding:"10px 16px",borderBottom:"1px solid #1a1a1a",
@@ -334,7 +559,6 @@ function PanelHeader({ dark, red, label, right }) {
   );
 }
 
-// ── LangPicker — self-contained open/close, ref-based outside-click ──────────
 function LangPicker({ value, onChange, exclude, alignRight }) {
   const [open, setOpen] = useState(false);
   const wrapRef = useRef(null);
@@ -360,24 +584,22 @@ function LangPicker({ value, onChange, exclude, alignRight }) {
           fontFamily:"monospace",letterSpacing:"1px",transition:"all 0.15s",
         }}
       >
-        <span>{meta.script} {meta.label}</span>
-        <span style={{ opacity:0.5,fontSize:"10px" }}>{open?"▲":"▼"}</span>
+        <span>{meta.label}</span>
+        <span style={{ opacity:0.5,display:"flex",alignItems:"center" }}>
+          {open ? <IconChevronUp size={10} /> : <IconChevronDown size={10} />}
+        </span>
       </button>
-
       {open && (
         <div style={{
-          position:"absolute",
-          top:"calc(100% + 3px)",
-          left:alignRight?"auto":0,
-          right:alignRight?0:"auto",
+          position:"absolute",top:"calc(100% + 3px)",
+          left:alignRight?"auto":0,right:alignRight?0:"auto",
           width:"100%",minWidth:"210px",
           background:"#fff",border:"2px solid #1a1a1a",
           zIndex:200,maxHeight:"300px",overflowY:"auto",
           boxShadow:"4px 4px 0 #1a1a1a",
         }}>
           {LANGUAGES.filter(l => l.code !== exclude).map(l => (
-            <button
-              key={l.code}
+            <button key={l.code}
               onClick={() => { onChange(l.code); setOpen(false); }}
               style={{
                 width:"100%",padding:"10px 14px",
@@ -392,7 +614,7 @@ function LangPicker({ value, onChange, exclude, alignRight }) {
               onMouseEnter={e=>{ if(l.code!==value) e.currentTarget.style.background="#f5f0e8"; }}
               onMouseLeave={e=>{ if(l.code!==value) e.currentTarget.style.background="transparent"; }}
             >
-              <span style={{ fontSize:"17px",opacity:0.75,fontFamily:l.font,minWidth:"26px" }}>{l.script}</span>
+              <span style={{ fontSize:"17px",opacity:0.75,minWidth:"26px" }}>{l.script}</span>
               <span>{l.label}</span>
             </button>
           ))}
@@ -402,28 +624,34 @@ function LangPicker({ value, onChange, exclude, alignRight }) {
   );
 }
 
-// ── TxtBtn ───────────────────────────────────────────────────────────────────
-function TxtBtn({ onClick, disabled, children, accent }) {
+function TxtBtn({ onClick, disabled, children, accent, active, title, icon }) {
+  const isOn = active && !accent;
   return (
-    <button
-      onClick={onClick} disabled={disabled}
+    <button onClick={onClick} disabled={disabled} title={title}
       style={{
-        padding:"6px 16px",
-        background:accent&&!disabled?"#1a1a1a":"transparent",
-        border:`1px solid ${accent&&!disabled?"#1a1a1a":"#ccc"}`,
-        color:accent&&!disabled?"#f5f0e8":"#aaa",
+        padding:"5px 12px",
+        background: accent&&!disabled ? "#1a1a1a" : isOn ? "#1a1a1a" : "transparent",
+        border:`1px solid ${accent&&!disabled ? "#1a1a1a" : isOn ? "#1a1a1a" : "#ccc"}`,
+        color: accent&&!disabled ? "#f5f0e8" : isOn ? "#f5f0e8" : "#888",
         cursor:disabled?"not-allowed":"pointer",
-        fontSize:"11px",letterSpacing:"2px",fontFamily:"monospace",
+        fontSize:"10px",letterSpacing:"1.5px",fontFamily:"monospace",
         transition:"all 0.15s",opacity:disabled?0.4:1,
+        whiteSpace:"nowrap",
+        display:"flex",alignItems:"center",gap:"5px",
       }}
       onMouseEnter={e=>{
         if(!disabled&&accent){ e.currentTarget.style.background="#c0392b"; e.currentTarget.style.borderColor="#c0392b"; }
-        if(!disabled&&!accent) e.currentTarget.style.color="#1a1a1a";
+        if(!disabled&&!accent&&!isOn) { e.currentTarget.style.color="#1a1a1a"; e.currentTarget.style.borderColor="#1a1a1a"; }
+        if(!disabled&&isOn) { e.currentTarget.style.background="#c0392b"; e.currentTarget.style.borderColor="#c0392b"; }
       }}
       onMouseLeave={e=>{
         if(!disabled&&accent){ e.currentTarget.style.background="#1a1a1a"; e.currentTarget.style.borderColor="#1a1a1a"; }
-        if(!disabled&&!accent) e.currentTarget.style.color="#aaa";
+        if(!disabled&&!accent&&!isOn) { e.currentTarget.style.color="#888"; e.currentTarget.style.borderColor="#ccc"; }
+        if(!disabled&&isOn) { e.currentTarget.style.background="#1a1a1a"; e.currentTarget.style.borderColor="#1a1a1a"; }
       }}
-    >{children}</button>
+    >
+      {icon && icon}
+      {children}
+    </button>
   );
 }
