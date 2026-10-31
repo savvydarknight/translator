@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useCallback, useEffect, useRef } from "react";
+import { useState, useCallback, useEffect, useLayoutEffect, useRef } from "react";
 
 const LANGUAGES = [
   { code: "en",    label: "English",    script: "EN", dir: "ltr" },
@@ -144,7 +144,6 @@ function IconKeyboard({ size = 11 }) {
 
 // ── Backend helpers ──────────────────────────────────────────────────────────
 
-const API_EMAIL = "languagestudio2025@gmail.com";
 const MAX_RETRIES = 2;
 const RETRY_DELAY_MS = 800;
 
@@ -172,37 +171,20 @@ async function fetchWithRetry(url, options, retries = MAX_RETRIES) {
 }
 
 async function translateText(text, from, to, signal) {
-  const url = `https://api.mymemory.translated.net/get?q=${encodeURIComponent(text)}&langpair=${from}|${to}&de=${API_EMAIL}`;
+  const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=${from}&tl=${to}&dt=t&q=${encodeURIComponent(text)}`;
   const res = await fetchWithRetry(url, { signal });
   const data = await res.json();
-  if (data.responseStatus === 200) {
-    return { ok: true, text: data.responseData.translatedText };
-  }
-  return { ok: false, error: data.responseDetails ?? "Translation failed." };
+  const out = Array.isArray(data?.[0]) ? data[0].map((seg) => seg?.[0] ?? "").join("") : "";
+  if (out) return { ok: true, text: out };
+  return { ok: false, error: "Translation failed." };
 }
 
 async function detectLangFromText(text) {
-  const pairs = ["en|fr", "en|de", "en|es"];
-  const results = [];
-
-  await Promise.allSettled(
-    pairs.map(async (pair) => {
-      const url = `https://api.mymemory.translated.net/get?q=${encodeURIComponent(text.slice(0, 80))}&langpair=${pair}&de=${API_EMAIL}`;
-      const res = await fetch(url);
-      const data = await res.json();
-      const detected =
-        data?.responseData?.detectedLanguage ||
-        data?.matches?.[0]?.source ||
-        "";
-      if (detected) results.push(detected.split("-")[0].toLowerCase());
-    })
-  );
-
-  if (!results.length) return null;
-  const freq = {};
-  for (const r of results) freq[r] = (freq[r] || 0) + 1;
-  const best = Object.entries(freq).sort((a, b) => b[1] - a[1])[0][0];
-  return best || null;
+  const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=en&dt=t&q=${encodeURIComponent(text.slice(0, 200))}`;
+  const res = await fetchWithRetry(url, {});
+  const data = await res.json();
+  const detected = typeof data?.[2] === "string" ? data[2] : "";
+  return detected ? detected.split("-")[0].toLowerCase() : null;
 }
 
 // ── Main Component ───────────────────────────────────────────────────────────
@@ -217,9 +199,11 @@ export default function Translator() {
   const [autoDetect, setAutoDetect]     = useState(false);
   const [detectedLang, setDetectedLang] = useState("");
   const [speaking, setSpeaking]         = useState(false);
+  const [speakErr, setSpeakErr]         = useState("");
   const abortRef    = useRef(null);
   const debounceRef = useRef(null);
   const fromLangRef = useRef(fromLang);
+  const audioRef    = useRef(null);
   const toLangRef   = useRef(toLang);
 
   useEffect(() => { fromLangRef.current = fromLang; }, [fromLang]);
@@ -296,32 +280,47 @@ export default function Translator() {
 
   const speak = useCallback((text, langCode) => {
     if (!text.trim()) return;
+    setSpeakErr("");
     const synth = window.speechSynthesis;
-    if (!synth) return;
+    if (audioRef.current) { audioRef.current.pause(); audioRef.current = null; }
+    if (synth && (synth.speaking || synth.pending)) synth.cancel();
 
-    const doSpeak = () => {
-      synth.cancel();
+    const speakNative = () => {
+      if (!synth) { setSpeakErr("No audio"); return; }
+      let started = false;
       const utter = new SpeechSynthesisUtterance(text);
       utter.lang  = langCode;
       utter.rate  = 0.85;
       utter.pitch = 1;
       // Pick best matching voice if available
       const voices = synth.getVoices();
-      const match  = voices.find(v => v.lang.startsWith(langCode)) ||
-                     voices.find(v => v.lang.startsWith(langCode.split("-")[0]));
+      const match  = voices.find(v => v.lang.replace("_", "-").startsWith(langCode)) ||
+                     voices.find(v => v.lang.replace("_", "-").startsWith(langCode.split("-")[0]));
       if (match) utter.voice = match;
-      utter.onstart = () => setSpeaking(true);
+      utter.onstart = () => { started = true; setSpeaking(true); };
       utter.onend   = () => setSpeaking(false);
-      utter.onerror = () => setSpeaking(false);
-      synth.speak(utter);
+      utter.onerror = (e) => { setSpeaking(false); if (e.error !== "interrupted" && e.error !== "canceled") setSpeakErr("No audio"); };
+      setTimeout(() => {
+        synth.speak(utter);
+        setTimeout(() => { if (!started) setSpeakErr("No audio"); }, 2500);
+      }, 60);
     };
 
-    // Voices may not be loaded yet on first call
-    if (synth.getVoices().length > 0) {
-      doSpeak();
-    } else {
-      synth.onvoiceschanged = () => { synth.onvoiceschanged = null; doSpeak(); };
-    }
+    if (text.length > 200) { speakNative(); return; }
+
+    let failed = false;
+    const fail = () => {
+      if (failed) return;
+      failed = true;
+      setSpeaking(false);
+      speakNative();
+    };
+    const audio = new Audio(`/api/tts?tl=${langCode}&q=${encodeURIComponent(text)}`);
+    audioRef.current = audio;
+    audio.onplay  = () => setSpeaking(true);
+    audio.onended = () => setSpeaking(false);
+    audio.onerror = fail;
+    audio.play().catch(fail);
   }, []);
 
   const paste = useCallback(async () => {
@@ -452,7 +451,7 @@ export default function Translator() {
                 {inputText && (
                   <TxtBtn onClick={()=>speak(inputText, fromMeta.code)} disabled={speaking}
                     icon={<IconSpeaker size={12} active={speaking} />}>
-                    {speaking ? "Playing…" : "Listen"}
+                    <span style={{ display:"inline-block",minWidth:"calc(8ch + 12px)" }}>{speaking ? "Playing…" : speakErr || "Listen"}</span>
                   </TxtBtn>
                 )}
               </div>
@@ -482,7 +481,8 @@ export default function Translator() {
                   fontSize:"11px",letterSpacing:"2px",fontFamily:"monospace",padding:0,
                   display:"flex",alignItems:"center",gap:"5px",transition:"color 0.2s",
                 }}>
-                  {copied ? <><IconCheck size={12} /> COPIED</> : <><IconCopy size={12} /> COPY</>}
+                  {copied ? <IconCheck size={12} /> : <IconCopy size={12} />}
+                  <span style={{ display:"inline-block",minWidth:"calc(6ch + 12px)",textAlign:"left" }}>{copied ? "COPIED" : "COPY"}</span>
                 </button>
               )}
             />
@@ -519,7 +519,7 @@ export default function Translator() {
                 {outputText && (
                   <TxtBtn onClick={()=>speak(outputText, toMeta.code)} disabled={speaking}
                     icon={<IconSpeaker size={12} active={speaking} />}>
-                    {speaking ? "Playing…" : "Listen"}
+                    <span style={{ display:"inline-block",minWidth:"calc(8ch + 12px)" }}>{speaking ? "Playing…" : speakErr || "Listen"}</span>
                   </TxtBtn>
                 )}
               </div>
@@ -562,7 +562,16 @@ function PanelHeader({ red, label, right }) {
 function LangPicker({ value, onChange, exclude, alignRight }) {
   const [open, setOpen] = useState(false);
   const wrapRef = useRef(null);
+  const listRef = useRef(null);
+  const activeRef = useRef(null);
   const meta = getLang(value);
+
+  useLayoutEffect(() => {
+    if (!open || !listRef.current || !activeRef.current) return;
+    const list = listRef.current;
+    const item = activeRef.current;
+    list.scrollTop = item.offsetTop - (list.clientHeight - item.offsetHeight) / 2;
+  }, [open]);
 
   useEffect(() => {
     const close = (e) => { if (wrapRef.current && !wrapRef.current.contains(e.target)) setOpen(false); };
@@ -590,7 +599,7 @@ function LangPicker({ value, onChange, exclude, alignRight }) {
         </span>
       </button>
       {open && (
-        <div style={{
+        <div ref={listRef} style={{
           position:"absolute",top:"calc(100% + 3px)",
           left:alignRight?"auto":0,right:alignRight?0:"auto",
           width:"100%",minWidth:"210px",
@@ -599,7 +608,7 @@ function LangPicker({ value, onChange, exclude, alignRight }) {
           boxShadow:"4px 4px 0 #1a1a1a",
         }}>
           {LANGUAGES.filter(l => l.code !== exclude).map(l => (
-            <button key={l.code}
+            <button key={l.code} ref={l.code===value ? activeRef : null}
               onClick={() => { onChange(l.code); setOpen(false); }}
               style={{
                 width:"100%",padding:"10px 14px",
